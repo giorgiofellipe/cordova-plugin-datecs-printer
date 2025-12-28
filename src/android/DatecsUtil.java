@@ -18,7 +18,20 @@ public class DatecsUtil {
   private static int[] p6 = new int[]{0, 2};
 
   public static int getResource(Context context, String resourceName, String resourceType) {
-    return context.getResources().getIdentifier(resourceName, resourceType, context.getPackageName());
+    // Try app package first (merged resources)
+    int resId = context.getResources().getIdentifier(resourceName, resourceType, context.getPackageName());
+
+    // Fallback to plugin package namespace used by Capacitor Cordova bridge
+    if (resId == 0) {
+      resId = context.getResources().getIdentifier(resourceName, resourceType, "capacitor.cordova.android.plugins");
+    }
+
+    // Fallback to original plugin package name (Cordova)
+    if (resId == 0) {
+      resId = context.getResources().getIdentifier(resourceName, resourceType, "com.giorgiofellipe.datecsprinter");
+    }
+
+    return resId;
   }
 
   public static int getStringResource(Context context, String resourceName) {
@@ -26,7 +39,12 @@ public class DatecsUtil {
   }
 
   public static String getStringFromStringResource(Context context, String resourceName) {
-    return context.getString(DatecsUtil.getStringResource(context, resourceName));
+    int id = DatecsUtil.getStringResource(context, resourceName);
+    // Avoid crash if resource is still missing
+    if (id == 0) {
+      return resourceName;
+    }
+    return context.getString(id);
   }
 
   public static byte[] hexStringToByteArray(String s) {
