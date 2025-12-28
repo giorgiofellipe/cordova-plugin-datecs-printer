@@ -33,7 +33,7 @@ import android.os.Bundle;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
-import android.support.v4.content.LocalBroadcastManager;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import android.util.Base64;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -336,7 +336,7 @@ public class DatecsSDKWrapper {
      */
     private BluetoothSocket createBluetoothSocket(BluetoothDevice device, UUID uuid, final CallbackContext callbackContext) throws IOException {
         try {
-            Method method = device.getClass().getMethod("createRfcommSocketToServiceRecord", new Class[] { UUID.class });
+            Method method = device.getClass().getMethod("createInsecureRfcommSocketToServiceRecord", new Class[] { UUID.class });
             return (BluetoothSocket) method.invoke(device, uuid);
         } catch (Exception e) {
             e.printStackTrace();
@@ -344,7 +344,7 @@ public class DatecsSDKWrapper {
             callbackContext.error(this.getErrorByCode(19));
             showError(DatecsUtil.getStringFromStringResource(app, "failed_to_comm") + ": " + e.getMessage(), false);
         }
-        return device.createRfcommSocketToServiceRecord(uuid);
+        return device.createInsecureRfcommSocketToServiceRecord(uuid);
     }
 
     /**
@@ -609,14 +609,36 @@ public class DatecsSDKWrapper {
             options.inScaled = false;
             byte[] decodedByte = Base64.decode(image, 0);
             Bitmap bitmap = BitmapFactory.decodeByteArray(decodedByte, 0, decodedByte.length);
-            final int imgWidth = bitmap.getWidth();
-            final int imgHeight = bitmap.getHeight();
+
+            if (bitmap == null) {
+                throw new IllegalArgumentException("Decoded bitmap is null");
+            }
+
+            int imgWidth = bitmap.getWidth();
+            int imgHeight = bitmap.getHeight();
+
+            // Ensure width is within printer capability (max 384px, multiple of 8)
+            int targetWidth = Math.min(384, imgWidth);
+            targetWidth = targetWidth - (targetWidth % 8); // multiple of 8
+            if (targetWidth <= 0) {
+                targetWidth = 384;
+            }
+
+            if (imgWidth != targetWidth) {
+                float scale = (float) targetWidth / (float) imgWidth;
+                int targetHeight = Math.max(1, Math.round(imgHeight * scale));
+                bitmap = Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true);
+                imgWidth = bitmap.getWidth();
+                imgHeight = bitmap.getHeight();
+            }
+
             final int[] argb = new int[imgWidth * imgHeight];
 
             bitmap.getPixels(argb, 0, imgWidth, 0, 0, imgWidth, imgHeight);
             bitmap.recycle();
 
-            mPrinter.printImage(argb, width, height, align, true);
+            // Use actual bitmap dimensions after scaling
+            mPrinter.printImage(argb, imgWidth, imgHeight, align, true);
             mPrinter.flush();
             mCallbackContext.success();
         } catch (Exception e) {
